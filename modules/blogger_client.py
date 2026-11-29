@@ -38,7 +38,11 @@ def get_blogger_credentials(settings: Settings) -> Credentials:
             )
             creds = flow.run_local_server(port=0)
 
-        settings.token_path.write_text(creds.to_json(), encoding="utf-8")
+        try:
+            settings.token_path.write_text(creds.to_json(), encoding="utf-8")
+        except PermissionError:
+            # Jika file read-only (mis. hasil copy di Termux), tetap gunakan creds yang sudah di-refresh
+            pass
 
     return creds
 
