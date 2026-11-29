@@ -2,6 +2,7 @@
 .env
 credentials.json
 token.json
+*cookies*
 
 # Kunci Signing & Base APK (Biner besar)
 workspace/keystore/
