@@ -103,6 +103,7 @@ python main.py
 | :--- | :--- |
 | `/start` | Menampilkan status bot, kesiapan tools, dan panduan perintah. |
 | `/addblog` | Login Google OAuth via tautan & menghubungkan akun Blogger. |
+| `/blog` | Menampilkan daftar blog di akun Google & memilih blog aktif. |
 | `/testblog` | Mengirim 1 postingan Draft percobaan ke Blogspot. |
 | `/template` | Upload (`template.txt`/`.html`), lihat, atau reset template permanen. |
 | `/updatebot` | Menarik pembaruan terbaru dari GitHub (`git pull`) dan me-restart bot otomatis. |

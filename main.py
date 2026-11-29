@@ -130,6 +130,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "Perintah:\n"
         "- Kirim URL artikel Blogspot atau URL MediaFire untuk memulai pipeline.\n"
         "- /addblog : Login Google OAuth via tautan & pilih Blogspot.\n"
+        "- /blog : Tampilkan daftar blog & pilih blog aktif.\n"
         "- /testblog : Tes kirim 1 postingan Draft ke Blogspot.\n"
         "- /template : Kelola, upload (template.txt), atau hapus template post.\n"
         "- /updatebot : Tarik pembaruan terbaru dari GitHub & restart bot.\n"
@@ -457,6 +458,48 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
         f"File `{doc.file_name}` berhasil disimpan sebagai template permanen!\n"
         "Gunakan /template kapan saja jika ingin melihat atau menghapus/reset ke default."
     )
+
+
+async def cmd_blog(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: Settings = context.bot_data["settings"]
+    if not _is_authorized(update, settings):
+        await update.effective_message.reply_text("Akses ditolak.")
+        return
+
+    if not settings.token_path.exists():
+        await update.effective_message.reply_text(
+            "token.json belum ada. Jalankan /addblog terlebih dahulu untuk login Google."
+        )
+        return
+
+    wait_msg = await update.effective_message.reply_text("Mengambil daftar blog...")
+    try:
+        blogs = await asyncio.to_thread(list_user_blogs, settings)
+    except Exception as exc:  # noqa: BLE001
+        await _safe_edit(wait_msg, f"Gagal mengambil daftar blog:\n{type(exc).__name__}: {exc}")
+        return
+
+    if not blogs:
+        await _safe_edit(wait_msg, "Tidak ada blog ditemukan di akun Google ini.")
+        return
+
+    lines = ["Daftar Blog Anda:"]
+    buttons = []
+    for idx, blog in enumerate(blogs, start=1):
+        is_active = blog["id"] == settings.blogger_blog_id
+        marker = " ✅ (Aktif)" if is_active else ""
+        lines.append(f"{idx}. {blog['name']}{marker}\n   ID: {blog['id']}\n   URL: {blog['url'] or '-'}")
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    f"{'✅ ' if is_active else '📝 '}{blog['name']} ({blog['id']})",
+                    callback_data=f"pick_blog|{blog['id']}",
+                )
+            ]
+        )
+
+    lines.append("\nKlik salah satu tombol di bawah untuk menjadikannya blog default:")
+    await wait_msg.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
 
 
 async def cmd_testblog(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1102,6 +1145,7 @@ def main() -> None:
     app.add_handler(CommandHandler("updatebot", cmd_updatebot))
     app.add_handler(CommandHandler("template", cmd_template))
     app.add_handler(CommandHandler("addblog", cmd_addblog))
+    app.add_handler(CommandHandler("blog", cmd_blog))
     app.add_handler(CommandHandler("testblog", cmd_testblog))
     app.add_handler(CommandHandler("batal", cmd_batal))
     app.add_handler(CallbackQueryHandler(handle_blog_pick, pattern=r"^pick_blog\|"))
