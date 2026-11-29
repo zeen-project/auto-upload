@@ -1,0 +1,18 @@
+# Kredensial & Token OAuth
+.env
+credentials.json
+token.json
+
+# Kunci Signing & Base APK (Biner besar)
+workspace/keystore/
+workspace/base/
+workspace/temp/
+*.jks
+*.keystore
+*.apk
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
