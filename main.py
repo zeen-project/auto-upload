@@ -7,6 +7,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -130,6 +132,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "- /addblog : Login Google OAuth via tautan & pilih Blogspot.\n"
         "- /testblog : Tes kirim 1 postingan Draft ke Blogspot.\n"
         "- /template : Kelola, upload (template.txt), atau hapus template post.\n"
+        "- /updatebot : Tarik pembaruan terbaru dari GitHub & restart bot.\n"
         "- /status : Cek disk, base.apk, dan token Blogger.\n"
         "- /clean : Bersihkan folder workspace/temp/.\n"
         "- /batal : Batalkan proses input yang sedang berjalan."
@@ -188,6 +191,103 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(
         f"Pembersihan selesai. {removed} item di workspace/temp/ telah dihapus."
     )
+
+
+def _git_pull_update() -> tuple[bool, str, bool]:
+    """Menarik pembaruan terbaru dari GitHub dan mengecek apakah requirements.txt berubah."""
+    if shutil.which("git") is None:
+        raise RuntimeError("Command 'git' tidak ditemukan di PATH.")
+
+    old_head = subprocess.run(
+        ["git", "-C", str(BASE_DIR), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+
+    pull = subprocess.run(
+        ["git", "-C", str(BASE_DIR), "pull", "--ff-only"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if pull.returncode != 0:
+        err = pull.stderr.strip() or pull.stdout.strip()
+        raise RuntimeError(f"git pull gagal:\n{err}")
+
+    output = pull.stdout.strip() or "Already up to date."
+    new_head = subprocess.run(
+        ["git", "-C", str(BASE_DIR), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+
+    if old_head == new_head:
+        return False, output, False
+
+    changed_files = subprocess.run(
+        ["git", "-C", str(BASE_DIR), "diff", "--name-only", old_head, new_head],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.splitlines()
+
+    req_changed = "requirements.txt" in [f.strip() for f in changed_files]
+    return True, output, req_changed
+
+
+async def cmd_updatebot(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: Settings = context.bot_data["settings"]
+    if not _is_authorized(update, settings):
+        await update.effective_message.reply_text("Akses ditolak.")
+        return
+
+    msg = await update.effective_message.reply_text("Memeriksa pembaruan dari GitHub...")
+    try:
+        updated, pull_output, req_changed = await asyncio.to_thread(_git_pull_update)
+    except Exception as exc:  # noqa: BLE001
+        await _safe_edit(msg, f"Gagal update bot:\n{exc}")
+        return
+
+    if not updated:
+        await _safe_edit(msg, f"Bot sudah menggunakan versi terbaru.\n\n{pull_output}")
+        return
+
+    if req_changed:
+        await _safe_edit(msg, "Update ditemukan. Menginstal dependensi terbaru (requirements.txt)...")
+        pip_res = await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, "-m", "pip", "install", "-r", str(BASE_DIR / "requirements.txt")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if pip_res.returncode != 0:
+            err = pip_res.stderr.strip() or pip_res.stdout.strip()
+            await _safe_edit(msg, f"git pull berhasil, tetapi pip install gagal:\n{err[:1500]}")
+            return
+
+    await _safe_edit(
+        msg,
+        "Update dari GitHub berhasil!\n"
+        f"{pull_output[:1000]}\n\n"
+        "Bot sedang restart... Tunggu beberapa detik lalu kirim /start untuk cek.",
+    )
+
+    # Jalankan proses baru setelah jeda singkat agar polling lama sempat berhenti bersih
+    main_script = str(Path(__file__).resolve())
+    subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import time, subprocess, sys; time.sleep(2); "
+            f"subprocess.Popen([{sys.executable!r}, {main_script!r}], cwd={str(BASE_DIR)!r})",
+        ],
+        cwd=str(BASE_DIR),
+    )
+    await asyncio.sleep(0.5)
+    os._exit(0)
 
 
 async def cmd_addblog(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -999,6 +1099,7 @@ def main() -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("clean", cmd_clean))
+    app.add_handler(CommandHandler("updatebot", cmd_updatebot))
     app.add_handler(CommandHandler("template", cmd_template))
     app.add_handler(CommandHandler("addblog", cmd_addblog))
     app.add_handler(CommandHandler("testblog", cmd_testblog))

@@ -105,6 +105,7 @@ python main.py
 | `/addblog` | Login Google OAuth via tautan & menghubungkan akun Blogger. |
 | `/testblog` | Mengirim 1 postingan Draft percobaan ke Blogspot. |
 | `/template` | Upload (`template.txt`/`.html`), lihat, atau reset template permanen. |
+| `/updatebot` | Menarik pembaruan terbaru dari GitHub (`git pull`) dan me-restart bot otomatis. |
 | `/status` | Cek sisa disk, daftar Base APK, status keystore, dan `token.json`. |
 | `/clean` | Membersihkan folder `workspace/temp/` secara manual. |
 | `/batal` | Membatalkan proses input yang sedang menunggu di chat. |
