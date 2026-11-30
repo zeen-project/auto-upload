@@ -16,10 +16,12 @@ from pathlib import Path
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import (
     Application,
+    ApplicationHandlerStop,
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -66,6 +68,28 @@ def _is_authorized(update: Update, settings: Settings) -> bool:
         return True
     user = update.effective_user
     return user is not None and user.id in settings.admin_user_ids
+
+
+def _is_allowed_chat_context(update: Update, settings: Settings) -> bool:
+    """Izinkan private chat atau topik khusus di grup target."""
+    chat = update.effective_chat
+    if chat is None:
+        return False
+    if chat.type == "private":
+        return True
+    if settings.allowed_group_id == 0 or chat.id != settings.allowed_group_id:
+        return False
+    msg = update.effective_message
+    thread_id = getattr(msg, "message_thread_id", None) if msg else None
+    if settings.allowed_topic_id != 0 and (thread_id or 0) != settings.allowed_topic_id:
+        return False
+    return True
+
+
+async def _topic_guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: Settings = context.application.bot_data["settings"]
+    if not _is_allowed_chat_context(update, settings):
+        raise ApplicationHandlerStop
 
 
 def _format_size(num_bytes: int) -> str:
@@ -1139,6 +1163,7 @@ def main() -> None:
     app = Application.builder().token(settings.telegram_bot_token).build()
     app.bot_data["settings"] = settings
 
+    app.add_handler(TypeHandler(Update, _topic_guard), group=-1)
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("clean", cmd_clean))

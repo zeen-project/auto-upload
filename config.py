@@ -18,6 +18,12 @@ def _parse_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _parse_int(value: str | None, default: int = 0) -> int:
+    if not value or not value.strip():
+        return default
+    return int(value.strip())
+
+
 def _parse_int_list(value: str | None) -> list[int]:
     if not value:
         return []
@@ -42,6 +48,8 @@ class Settings:
     # Telegram
     telegram_bot_token: str
     admin_user_ids: list[int]
+    allowed_group_id: int
+    allowed_topic_id: int
 
     # APK & Keystore
     base_apk_dir: Path
@@ -91,6 +99,8 @@ def load_settings() -> Settings:
     return Settings(
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         admin_user_ids=_parse_int_list(os.getenv("ADMIN_USER_IDS")),
+        allowed_group_id=_parse_int(os.getenv("ALLOWED_GROUP_ID"), default=0),
+        allowed_topic_id=_parse_int(os.getenv("ALLOWED_TOPIC_ID"), default=0),
         base_apk_dir=workspace_dir / "base",
         base_apk_path=_resolve_path(os.getenv("BASE_APK_PATH", "workspace/base/base.apk")),
         keystore_path=_resolve_path(os.getenv("KEYSTORE_PATH", "workspace/keystore/release.jks")),
